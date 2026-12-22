@@ -1,192 +1,149 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../providers/auth_provider.dart';
+import '../../services/auth_service.dart';
+import '../../widgets/comment_box.dart';
 import 'login.dart';
 
-// Écran d'inscription (design seulement)
-class SignupView extends StatelessWidget {
-  const SignupView({super.key});
+class SignupScreen extends StatefulWidget {
+  const SignupScreen({super.key});
+  @override
+  State<SignupScreen> createState() => _SignupScreenState();
+}
 
-  static const bleu = Color(0xFF2563EB);
+class _SignupScreenState extends State<SignupScreen> {
+  final _form = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _pass = TextEditingController();
+  final _confirm = TextEditingController();
+  bool _admin = false;
+  bool _busy = false;
+
+  Future<void> _submit() async {
+    if (!_form.currentState!.validate()) return;
+    setState(() => _busy = true);
+    try {
+      await context.read<AuthProvider>().signUp(
+          name: _name.text, email: _email.text, password: _pass.text, requestAdmin: _admin);
+      if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    } catch (e) {
+      if (mounted) snack(context, AuthService.message(e));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Widget _label(String t) => Padding(
+        padding: const EdgeInsets.only(bottom: 6, top: 14),
+        child: Text(t, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+      );
+
+  Widget _role(String label, IconData icon, bool value) {
+    final selected = _admin == value;
+    final cs = Theme.of(context).colorScheme;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _admin = value),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            color: selected ? cs.primary.withAlpha(22) : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: selected ? cs.primary : Theme.of(context).dividerColor, width: selected ? 1.5 : 1),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 18, color: selected ? cs.primary : null),
+              const SizedBox(width: 6),
+              Text(label, style: TextStyle(fontWeight: FontWeight.w600, color: selected ? cs.primary : null)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    String? req(String? v) => (v == null || v.trim().isEmpty) ? 'Champ obligatoire' : null;
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       body: SingleChildScrollView(
         child: Column(
           children: [
-            entete(),
-            Padding(
-              padding: const EdgeInsets.all(25),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 30),
-                  onglets(context),
-                  const SizedBox(height: 40),
-                  champ('Nom complet', Icons.person_outline, 'Alexandre Dubois', false),
-                  const SizedBox(height: 25),
-                  champ('Email professionnel', Icons.mail_outline, 'nom@entreprise.com', false),
-                  const SizedBox(height: 25),
-                  champ('Mot de passe', Icons.lock_outline, '6 caractères minimum', true),
-                  const SizedBox(height: 25),
-                  champ('Confirmer le mot de passe', Icons.lock_outline, 'Répétez le mot de passe', true),
-                  const SizedBox(height: 40),
-                  bouton('S’inscrire'),
-                  const SizedBox(height: 30),
-                ],
+            const AuthHeader(),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Form(
+                    key: _form,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const AuthTabs(signup: true),
+                        _label('Nom et prénom'),
+                        TextFormField(controller: _name, decoration: const InputDecoration(hintText: 'Alexandre Dubois'), validator: req),
+                        _label('Email professionnel'),
+                        TextFormField(
+                          controller: _email,
+                          keyboardType: TextInputType.emailAddress,
+                          decoration: const InputDecoration(hintText: 'alexandre.dubois@entreprise.com'),
+                          validator: (v) => (v == null || !v.contains('@')) ? 'Adresse e-mail invalide' : null,
+                        ),
+                        _label('Mot de passe'),
+                        TextFormField(
+                          controller: _pass,
+                          obscureText: true,
+                          decoration: const InputDecoration(hintText: '••••••••'),
+                          validator: (v) => (v == null || v.length < 6) ? '6 caractères minimum' : null,
+                        ),
+                        _label('Confirmer le mot de passe'),
+                        TextFormField(
+                          controller: _confirm,
+                          obscureText: true,
+                          decoration: const InputDecoration(hintText: '••••••••'),
+                          validator: (v) => v != _pass.text ? 'Les mots de passe ne correspondent pas' : null,
+                        ),
+                        _label('Je m\'inscris en tant que'),
+                        Row(children: [
+                          _role('Employé', Icons.person_outline, false),
+                          const SizedBox(width: 10),
+                          _role('Admin', Icons.shield_outlined, true),
+                        ]),
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 200),
+                          child: _admin
+                              ? Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: Text(
+                                    'Le rôle administrateur doit être validé par un administrateur existant. '
+                                    'En attendant, votre compte est créé en tant qu\'employé.',
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        const SizedBox(height: 24),
+                        FilledButton(
+                          onPressed: _busy ? null : _submit,
+                          child: _busy
+                              ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [Text('Créer mon compte'), SizedBox(width: 8), Icon(Icons.arrow_forward, size: 18)],
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // 1. Bandeau bleu du haut (même que la page de connexion)
-  Widget entete() {
-    return Container(
-      width: double.infinity,
-      height: 280,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFF1D4ED8), Color(0xFF2563EB), Color(0xFF4F46E5)],
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-        ),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 73,
-            height: 80,
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: Colors.white.withOpacity(0.25)),
-            ),
-            child: const Icon(Icons.share, color: Colors.white, size: 36),
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Interco',
-            style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 14),
-          const Text(
-            'Plateforme de Réseau Social d’Entreprise',
-            style: TextStyle(color: Colors.white, fontSize: 14),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // 2. Les deux onglets (ici "S'inscrire" est actif)
-  Widget onglets(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        children: [
-          // Onglet inactif : un clic ramène à la connexion
-          Expanded(
-            child: unOnglet('Se connecter', false, () {
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(builder: (_) => const LoginView()),
-              );
-            }),
-          ),
-          // Onglet actif : on est déjà sur cette page
-          Expanded(child: unOnglet('S’inscrire', true, () {})),
-        ],
-      ),
-    );
-  }
-
-  Widget unOnglet(String texte, bool actif, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 52,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: actif ? Colors.white : Colors.transparent,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: actif
-              ? [BoxShadow(color: Colors.black.withOpacity(0.08), blurRadius: 6, offset: const Offset(0, 2))]
-              : [],
-        ),
-        child: Text(
-          texte,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            color: actif ? const Color(0xFF1E293B) : const Color(0xFF64748B),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // 3. Un champ (titre + zone de saisie vide avec un texte d'aide)
-  Widget champ(String label, IconData icone, String aide, bool cache) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: const TextStyle(fontSize: 16, color: Color(0xFF334155))),
-        const SizedBox(height: 10),
-        TextField(
-          obscureText: cache,
-          style: const TextStyle(fontSize: 16, color: Color(0xFF334155)),
-          decoration: InputDecoration(
-            hintText: aide, // texte gris affiché quand le champ est vide
-            hintStyle: const TextStyle(color: Color(0xFF94A3B8)),
-            prefixIcon: Icon(icone, color: const Color(0xFF94A3B8)),
-            filled: true,
-            fillColor: const Color(0xFFF8FAFC),
-            contentPadding: const EdgeInsets.symmetric(vertical: 20),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(18),
-              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(18),
-              borderSide: const BorderSide(color: bleu, width: 1.5),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // 4. Le gros bouton bleu
-  Widget bouton(String texte) {
-    return Container(
-      width: double.infinity,
-      height: 56,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [BoxShadow(color: bleu.withOpacity(0.3), blurRadius: 16, offset: const Offset(0, 8))],
-      ),
-      child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: bleu,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        ),
-        onPressed: () {}, // rien pour l'instant : design seulement
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(texte, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-            const SizedBox(width: 10),
-            const Icon(Icons.arrow_forward, size: 22),
           ],
         ),
       ),
